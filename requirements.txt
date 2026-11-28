@@ -1,0 +1,14 @@
+# Model, training and chat (checkpoint loading uses torch.serialization.safe_globals, 2.5+)
+torch>=2.5
+numpy
+tokenizers
+
+# Data preparation scripts
+datasets
+tqdm
+
+# Laptop tools and local web bridge
+psutil
+
+# Tests
+pytest

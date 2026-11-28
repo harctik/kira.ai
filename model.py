@@ -5,6 +5,7 @@ Compatible with nanoGPT, PyTorch SDPA (FlashAttention), and custom vocabularies.
 
 import math
 import inspect
+import pickle
 from dataclasses import dataclass
 import torch
 import torch.nn as nn
@@ -20,6 +21,24 @@ class GPTConfig:
     n_embd: int = 384           # Embedding dimension
     dropout: float = 0.0        # Dropout rate (0.0 for pre-training is standard)
     bias: bool = False          # Use bias in Linears and LayerNorms (False is faster & cleaner)
+
+
+def load_checkpoint(path, map_location="cpu"):
+    """
+    Load a checkpoint written by train.py with torch.load(weights_only=True).
+    GPTConfig is the only extra class added to the allowlist, so unexpected
+    objects in a checkpoint are refused instead of being executed.
+    """
+    safe_globals = getattr(torch.serialization, "safe_globals", None)
+    if safe_globals is None:
+        raise RuntimeError("Loading checkpoints safely needs PyTorch 2.5 or newer.")
+    try:
+        with safe_globals([GPTConfig]):
+            return torch.load(path, map_location=map_location, weights_only=True)
+    except pickle.UnpicklingError as e:
+        raise RuntimeError(
+            f"Refused to load {path}: it is damaged or holds objects that a train.py checkpoint does not."
+        ) from e
 
 
 class LayerNorm(nn.Module):
