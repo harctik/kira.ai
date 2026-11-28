@@ -1,204 +1,317 @@
 """
-server.py - Kira Mobile & Laptop Bridge Server
-Runs locally on your laptop. Accessible from both laptop browser and mobile phone on Wi-Fi.
-Zero extra dependencies required (uses Python standard library http.server).
+server.py - Kira local web bridge
+A small chat page for the laptop tools, served on 127.0.0.1 only. Messages are
+matched against keywords; no language model is involved.
+The HTTP layer uses the standard library. The status tool (tools.py) needs psutil.
+
+Actions that change something (shell commands, memory consolidation) are off
+unless the server is started with --enable-actions. Even then each action needs
+the random per-run token that is part of the URL printed at startup.
 """
 
-import os
+import re
 import json
-import socket
+import hmac
+import secrets
+import argparse
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from tools import LaptopTools
 from evolution import EvolutionEngine
 
-evolution = EvolutionEngine(memory_dir="memory")
+HOST = "127.0.0.1"
+LOCAL_NAMES = ("127.0.0.1", "localhost", "[::1]")
+MAX_BODY_BYTES = 64 * 1024
+TOKEN_HEADER = "X-Kira-Token"
 
-
-def get_local_ip():
-    """Find the laptop's LAN IP address for mobile connection"""
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
-        s.close()
-        return ip
-    except Exception:
-        return "127.0.0.1"
+STATUS_RE = re.compile(r"\b(status|battery|cpu|ram)\b")
+FILES_RE = re.compile(r"\b(list files|show files|dir)\b")
+MEMORY_RE = re.compile(r"\b(consolidate memory|evolve)\b")
 
 
 HTML_UI = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Kira - Personal AI</title>
-<style>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kira local bridge</title>
+<link rel="icon" href="data:,">
+<style nonce="__NONCE__">
   :root {
-    --bg: #0b0f19;
-    --card: #131b2e;
-    --accent: #6366f1;
-    --text: #f8fafc;
-    --muted: #94a3b8;
-    --border: #1e293b;
+    --neon: #ccff00;
+    --bg: #000;
+    --panel: #0c0d09;
+    --line: #25281a;
+    --text: #ecefe2;
+    --dim: #9a9e8c;
+    --wide: "Archivo", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  body { background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
-  header { background: var(--card); border-bottom: 1px solid var(--border); padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; }
-  .logo { font-size: 1.2rem; font-weight: 700; color: var(--accent); display: flex; align-items: center; gap: 8px; }
-  .status-badge { font-size: 0.75rem; background: #064e3b; color: #34d399; padding: 4px 8px; border-radius: 999px; }
-  #chat-container { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-  .message { max-width: 85%; padding: 10px 14px; border-radius: 12px; font-size: 0.95rem; line-height: 1.4; word-break: break-word; }
-  .user { align-self: flex-end; background: var(--accent); color: white; border-bottom-right-radius: 2px; }
-  .bot { align-self: flex-start; background: var(--card); border: 1px solid var(--border); color: var(--text); border-bottom-left-radius: 2px; }
-  .tool-output { font-family: monospace; font-size: 0.8rem; background: #000; padding: 8px; border-radius: 6px; margin-top: 6px; overflow-x: auto; color: #a5f3fc; }
-  footer { background: var(--card); border-top: 1px solid var(--border); padding: 10px 14px; display: flex; gap: 8px; }
-  input[type="text"] { flex: 1; background: #1e293b; border: 1px solid var(--border); color: white; padding: 12px 14px; border-radius: 8px; font-size: 1rem; outline: none; }
-  input[type="text"]:focus { border-color: var(--accent); }
-  button { background: var(--accent); color: white; border: none; padding: 12px 18px; border-radius: 8px; font-weight: 600; cursor: pointer; }
-  .quick-bar { display: flex; gap: 6px; padding: 8px 16px; background: #0f172a; overflow-x: auto; border-bottom: 1px solid var(--border); }
-  .quick-chip { font-size: 0.75rem; background: var(--card); border: 1px solid var(--border); padding: 4px 10px; border-radius: 99px; white-space: nowrap; cursor: pointer; color: var(--muted); }
-  .quick-chip:hover { color: white; border-color: var(--accent); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font: 400 15px/1.5 var(--wide); display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+  header { border-bottom: 1px solid var(--line); padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 800; }
+  .brand svg { width: 26px; height: auto; }
+  .mode { font: 500 12px/1 var(--mono); border: 1px solid var(--neon); color: var(--neon); padding: 7px 10px; }
+  .quick-bar { display: flex; gap: 8px; padding: 10px 16px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+  .quick-bar button { font: 500 12px/1 var(--mono); background: var(--panel); border: 1px solid var(--line); color: var(--dim); padding: 9px 12px; white-space: nowrap; cursor: pointer; }
+  .quick-bar button:hover { color: var(--neon); border-color: var(--neon); }
+  #chat { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .message { max-width: min(85%, 760px); padding: 11px 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .user { align-self: flex-end; background: var(--neon); color: #000; }
+  .bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--neon); }
+  .tool-output { font: 400 13px/1.6 var(--mono); background: #000; border: 1px solid var(--line); padding: 10px; margin-top: 8px; overflow-x: auto; white-space: pre-wrap; }
+  form { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; gap: 8px; }
+  input { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--line); color: var(--text); padding: 13px 14px; font: 400 16px var(--wide); }
+  form button { background: var(--neon); color: #000; border: 1px solid var(--neon); padding: 12px 20px; font: 600 14px var(--mono); cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--neon); outline-offset: 2px; }
 </style>
 </head>
 <body>
 <header>
-  <div class="logo">✦ Kira Core</div>
-  <div class="status-badge" id="sys-status">Laptop Connected</div>
+  <div class="brand">
+    <svg viewBox="107.0 38.9 560.1 769.3" aria-hidden="true"><path fill="#ccff00" fill-rule="evenodd" d="M530.1 810.1L614.4 764.8L615.4 749.4L387.9 613.9L518.5 538.5L525.1 547.8L525.1 663.3L628.3 614.5L628.3 477.5L666.8 451.5L666.8 265.8L275.6 40.1L260.5 38.5L108.4 131.4L108.4 377.5L244.2 443.4L266.9 443.4L266.9 246.0L280.8 230.9L484.1 348.1L497.2 366.6L128.2 586.0L121.4 606.5L260.8 680.4L287.7 675.8L510.7 803.7Z"/></svg>
+    kira.ai
+  </div>
+  <div class="mode" id="mode">__MODE__</div>
 </header>
 <div class="quick-bar">
-  <div class="quick-chip" onclick="sendCmd('System status')">💻 Status</div>
-  <div class="quick-chip" onclick="sendCmd('List files in current folder')">📁 Files</div>
-  <div class="quick-chip" onclick="sendCmd('Consolidate memory')">🧠 Memory</div>
+  <button type="button" data-cmd="System status">System status</button>
+  <button type="button" data-cmd="List files in current folder">List files</button>
+  <button type="button" data-cmd="Consolidate memory">Consolidate memory</button>
 </div>
-<div id="chat-container">
-  <div class="message bot">Hello! I am Kira. Connected to your laptop. You can ask me to run commands, check files, access your notes, or write code.</div>
+<div id="chat" aria-live="polite">
+  <div class="message bot">This page talks to the Kira bridge on this computer. Try "system status" or "list files". No language model is connected; messages are matched against keywords.</div>
 </div>
-<footer>
-  <input type="text" id="userInput" placeholder="Ask Kira or control laptop..." onkeypress="if(event.key==='Enter') sendMessage()">
-  <button onclick="sendMessage()">Send</button>
-</footer>
+<form id="form">
+  <input type="text" id="userInput" placeholder="Type a command" autocomplete="off" aria-label="Message">
+  <button type="submit">Send</button>
+</form>
 
-<script>
-async function sendMessage() {
-  const input = document.getElementById("userInput");
+<script nonce="__NONCE__">
+// The action token arrives in the URL fragment, which is never sent to a server.
+let token = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+try {
+  if (token) sessionStorage.setItem("kiraToken", token);
+  else token = sessionStorage.getItem("kiraToken") || "";
+} catch (e) {}
+if (location.hash) history.replaceState(null, "", location.pathname);
+
+const input = document.getElementById("userInput");
+const chat = document.getElementById("chat");
+
+function addDiv(parent, className, text) {
+  const d = document.createElement("div");
+  d.className = className;
+  d.textContent = text;
+  parent.appendChild(d);
+  chat.scrollTop = chat.scrollHeight;
+  return d;
+}
+
+async function send(msg) {
+  addDiv(chat, "message user", msg);
+  const bot = addDiv(chat, "message bot", "Working...");
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers["X-Kira-Token"] = token;
+  try {
+    const res = await fetch("/api/chat", { method: "POST", headers, body: JSON.stringify({ message: msg }) });
+    const data = await res.json();
+    bot.textContent = data.reply || data.error || ("Request failed: " + res.status);
+    if (data.tool_output) addDiv(bot, "tool-output", data.tool_output);
+  } catch (err) {
+    bot.textContent = "Error communicating with Kira: " + err;
+  }
+  chat.scrollTop = chat.scrollHeight;
+}
+
+document.getElementById("form").addEventListener("submit", (event) => {
+  event.preventDefault();
   const msg = input.value.trim();
   if (!msg) return;
   input.value = "";
-  
-  appendMessage(msg, "user");
-  const botDiv = appendMessage("Thinking...", "bot");
-  
-  try {
-    const res = await fetch("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: msg })
-    });
-    const data = await res.json();
-    botDiv.innerHTML = data.reply;
-    if (data.tool_output) {
-      botDiv.innerHTML += `<div class="tool-output">${data.tool_output}</div>`;
-    }
-  } catch (err) {
-    botDiv.textContent = "Error communicating with Kira: " + err;
-  }
-}
-
-function sendCmd(cmd) {
-  document.getElementById("userInput").value = cmd;
-  sendMessage();
-}
-
-function appendMessage(text, sender) {
-  const c = document.getElementById("chat-container");
-  const d = document.createElement("div");
-  d.className = `message ${sender}`;
-  d.textContent = text;
-  c.appendChild(d);
-  c.scrollTop = c.scrollHeight;
-  return d;
-}
+  send(msg);
+});
+document.querySelectorAll("[data-cmd]").forEach((b) => b.addEventListener("click", () => send(b.dataset.cmd)));
 </script>
 </body>
 </html>
 """
 
 
+class KiraServer(HTTPServer):
+    """HTTP server bound to loopback, holding the per-run settings."""
+
+    def __init__(self, port: int = 8080, enable_actions: bool = False, memory_dir: str = "memory"):
+        super().__init__((HOST, port), KiraServerHandler)
+        self.token = secrets.token_urlsafe(32) if enable_actions else None
+        self.evolution = EvolutionEngine(memory_dir=memory_dir)
+
+    def allowed_hosts(self):
+        port = self.server_address[1]
+        hosts = {f"{name}:{port}" for name in LOCAL_NAMES}
+        if port == 80:
+            hosts.update(LOCAL_NAMES)
+        return hosts
+
+
 class KiraServerHandler(BaseHTTPRequestHandler):
+    timeout = 10  # seconds; a stalled client must not block the server
+
+    def _send(self, status: int, body: bytes, content_type: str, extra=None):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        for name, value in (extra or {}).items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_json(self, status: int, payload):
+        self._send(status, json.dumps(payload).encode("utf-8"), "application/json")
+
+    def _origin_error(self, is_api: bool):
+        """Return why the request is not from this machine's own UI, or None."""
+        hosts = self.headers.get_all("Host") or []
+        if len(hosts) != 1 or hosts[0].lower() not in self.server.allowed_hosts():
+            return "Host header is not a local address."
+        origin = self.headers.get("Origin")
+        if origin is not None and origin.lower() != "http://" + hosts[0].lower():
+            return "Cross-origin requests are not allowed."
+        if is_api and self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+            return "Cross-origin requests are not allowed."
+        return None
+
     def do_GET(self):
-        if self.path == "/" or self.path == "/index.html":
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.end_headers()
-            self.wfile.write(HTML_UI.encode("utf-8"))
+        error = self._origin_error(self.path.startswith("/api/"))
+        if error:
+            self._send_json(403, {"error": error})
+        elif self.path in ("/", "/index.html"):
+            nonce = secrets.token_urlsafe(16)
+            mode = "actions enabled" if self.server.token else "actions off"
+            page = HTML_UI.replace("__NONCE__", nonce).replace("__MODE__", mode)
+            csp = (f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
+                   "connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; "
+                   "frame-ancestors 'none'")
+            self._send(200, page.encode("utf-8"), "text/html; charset=utf-8",
+                       {"Content-Security-Policy": csp})
         elif self.path == "/api/status":
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            status = LaptopTools.get_system_status()
-            self.wfile.write(json.dumps(status).encode("utf-8"))
+            self._send_json(200, LaptopTools.get_system_status())
         else:
-            self.send_response(404)
-            self.end_headers()
+            self._send_json(404, {"error": "Not found."})
 
     def do_POST(self):
-        if self.path == "/api/chat":
-            content_length = int(self.headers.get("Content-Length", 0))
-            post_data = self.rfile.read(content_length)
-            req = json.loads(post_data.decode("utf-8"))
-            user_msg = req.get("message", "").strip()
+        # Read a size-limited body before any reply, so rejections reach the client
+        # instead of turning into a connection reset.
+        length_header = self.headers.get("Content-Length", "")
+        length = None
+        if re.fullmatch(r"[0-9]{1,12}", length_header) and not self.headers.get("Transfer-Encoding"):
+            length = int(length_header)
+        body = None
+        if length is not None and length <= MAX_BODY_BYTES:
+            body = self.rfile.read(length)
 
-            reply = ""
-            tool_output = None
+        error = self._origin_error(True)
+        if error:
+            return self._send_json(403, {"error": error})
+        if self.path != "/api/chat":
+            return self._send_json(404, {"error": "Not found."})
+        if self.headers.get_content_type() != "application/json":
+            return self._send_json(415, {"error": "Content-Type must be application/json."})
+        if length is None:
+            return self._send_json(411, {"error": "A valid Content-Length is required."})
+        if body is None:
+            return self._send_json(413, {"error": "Request body is too large."})
 
-            # Tool triggers / actions
-            lower_msg = user_msg.lower()
-            if "status" in lower_msg or "battery" in lower_msg or "cpu" in lower_msg or "ram" in lower_msg:
-                status = LaptopTools.get_system_status()
-                reply = "Here is your laptop's current live system status:"
-                tool_output = json.dumps(status, indent=2)
-            elif "list files" in lower_msg or "show files" in lower_msg or "dir" in lower_msg:
-                files = LaptopTools.list_directory(".")
-                reply = f"Here are the files in current directory ({len(files)} items):"
-                tool_output = "\n".join(files[:25])
-            elif "consolidate memory" in lower_msg or "evolve" in lower_msg:
-                summary = evolution.consolidate_memory()
-                reply = "Memory consolidation complete! Kira updated its evolution log."
-                tool_output = summary
-            elif lower_msg.startswith("run:"):
-                cmd = user_msg[4:].strip()
-                reply = f"Executed shell command: `{cmd}`"
-                tool_output = LaptopTools.execute_shell(cmd)
-            else:
-                reply = f"Kira received: \"{user_msg}\". Ready for local model generation or OS command."
+        try:
+            message = json.loads(body.decode("utf-8"))["message"]
+            if not isinstance(message, str):
+                raise TypeError("message must be a string")
+        except (ValueError, KeyError, TypeError, RecursionError):
+            return self._send_json(400, {"error": 'Expected JSON like {"message": "text"}.'})
 
-            # Log interaction to evolution engine
-            evolution.log_interaction(user_msg, reply + ("\n" + tool_output if tool_output else ""))
+        self._handle_message(message.strip())
 
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps({"reply": reply, "tool_output": tool_output}).encode("utf-8"))
+    def _action_refusal(self):
+        """Return (status, reply) if a state-changing action must not run, else None."""
+        if not self.server.token:
+            return 403, "Actions are off. Restart the server with --enable-actions to allow them."
+        sent = self.headers.get(TOKEN_HEADER, "")
+        if not hmac.compare_digest(sent.encode("utf-8"), self.server.token.encode("utf-8")):
+            return 403, "Missing or wrong action token. Open the URL printed when the server started."
+        return None
+
+    def _handle_message(self, user_msg: str):
+        lower_msg = user_msg.lower()
+        tool_output = None
+        is_shell = lower_msg.startswith("run:")
+        is_status = not is_shell and bool(STATUS_RE.search(lower_msg))
+        is_files = not is_shell and not is_status and bool(FILES_RE.search(lower_msg))
+        is_memory = not (is_shell or is_status or is_files) and bool(MEMORY_RE.search(lower_msg))
+
+        if is_shell or is_memory:
+            refusal = self._action_refusal()
+            if refusal:
+                status, reply = refusal
+                return self._send_json(status, {"reply": reply, "tool_output": None})
+
+        if is_shell:
+            cmd = user_msg[4:].strip()
+            reply = f"Executed shell command: {cmd}"
+            tool_output = LaptopTools.execute_shell(cmd)
+        elif is_status:
+            reply = "Here is your laptop's current system status:"
+            tool_output = json.dumps(LaptopTools.get_system_status(), indent=2)
+        elif is_files:
+            files = LaptopTools.list_directory(".")
+            reply = f"Files in the current directory ({len(files)} items, first 25 shown):"
+            tool_output = "\n".join(files[:25])
+        elif is_memory:
+            reply = "Memory notes written."
+            tool_output = self.server.evolution.consolidate_memory()
+        else:
+            reply = f'Kira received: "{user_msg}". No matching tool, and no model is connected.'
+
+        # Log the exchange locally
+        self.server.evolution.log_interaction(
+            user_msg, reply + ("\n" + tool_output if tool_output else ""))
+        self._send_json(200, {"reply": reply, "tool_output": tool_output})
 
 
-def start_server(port: int = 8080):
-    ip = get_local_ip()
-    server_address = ("0.0.0.0", port)
-    httpd = HTTPServer(server_address, KiraServerHandler)
+def start_server(port: int = 8080, enable_actions: bool = False):
+    httpd = KiraServer(port, enable_actions)
+    url = f"http://{HOST}:{httpd.server_address[1]}/"
 
     print("=" * 60)
-    print("  KIRA MOBILE & LAPTOP BRIDGE SERVER")
-    print(f"  Laptop URL:  http://localhost:{port}")
-    print(f"  Mobile URL:  http://{ip}:{port}  (Open this on your phone!)")
+    print("  KIRA LOCAL BRIDGE (this computer only)")
+    if httpd.token:
+        print("  Actions are ENABLED: 'run:' messages execute in your shell.")
+        print("  Open this URL and do not share it:")
+        print(f"  {url}#token={httpd.token}")
+    else:
+        print(f"  URL: {url}")
+        print("  Actions are off. Use --enable-actions to allow them.")
     print("=" * 60)
-    print("Press Ctrl+C to stop the server.")
+    print("Press Ctrl+C to stop the server.", flush=True)
 
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         print("\nStopping server.")
+    finally:
         httpd.server_close()
 
 
+def main():
+    parser = argparse.ArgumentParser(description="Kira local web bridge (binds 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--enable-actions", action="store_true",
+                        help="allow shell commands ('run:') and memory consolidation")
+    args = parser.parse_args()
+    start_server(args.port, args.enable_actions)
+
+
 if __name__ == "__main__":
-    start_server()
+    main()
