@@ -15,7 +15,7 @@ gradient_accumulation_steps = 4
 batch_size = 32
 block_size = 512
 
-# Model architecture (~15.4M parameters)
+# Model architecture (13.96M parameters)
 n_layer = 6
 n_head = 6
 n_embd = 384

@@ -13,7 +13,7 @@ from contextlib import nullcontext
 import numpy as np
 import torch
 
-from model import GPTConfig, GPT
+from model import GPTConfig, GPT, load_checkpoint
 
 
 def parse_args():
@@ -21,9 +21,9 @@ def parse_args():
     parser.add_argument("--data-dir", type=str, default="data/kira", help="Directory with train.bin, val.bin, meta.pkl")
     parser.add_argument("--out-dir", type=str, default="out", help="Directory to save checkpoints")
     
-    # Model architecture options (~15M or ~30M)
+    # Model architecture options (~14M or ~30M)
     parser.add_argument("--model-size", type=str, default="15m", choices=["15m", "30m", "toy"],
-                        help="Pre-configured model size: '15m' (~15M params), '30m' (~31M params), 'toy' (~2M for testing)")
+                        help="Pre-configured model size: '15m' (~14M params), '30m' (~30M params), 'toy' (~1.9M, for testing)")
     parser.add_argument("--block-size", type=int, default=512, help="Context window length (default: 512 tokens)")
     
     # Training hyperparams
@@ -54,10 +54,10 @@ def get_model_config(model_size, block_size, vocab_size):
     if model_size == "toy":
         return GPTConfig(block_size=block_size, vocab_size=vocab_size, n_layer=4, n_head=4, n_embd=128)
     elif model_size == "15m":
-        # ~15.4M parameters: 6 layers, 6 heads, 384 embedding dim
+        # 13.96M parameters at block_size 512, vocab 8192: 6 layers, 6 heads, 384 embedding dim
         return GPTConfig(block_size=block_size, vocab_size=vocab_size, n_layer=6, n_head=6, n_embd=384)
     elif model_size == "30m":
-        # ~31.2M parameters: 8 layers, 8 heads, 512 embedding dim
+        # 29.63M parameters at block_size 512, vocab 8192: 8 layers, 8 heads, 512 embedding dim
         return GPTConfig(block_size=block_size, vocab_size=vocab_size, n_layer=8, n_head=8, n_embd=512)
     else:
         raise ValueError(f"Unknown model size: {model_size}")
@@ -125,7 +125,7 @@ def main():
     if args.init_from != "scratch":
         if os.path.exists(args.init_from):
             print(f"\n[CONTINUAL LEARNING] Loading weights from existing checkpoint: {args.init_from}...")
-            ckpt = torch.load(args.init_from, map_location=device)
+            ckpt = load_checkpoint(args.init_from, map_location=device)
             state_dict = ckpt['model']
             # Unwanted prefix _orig_mod. if compiled
             unwanted_prefix = '_orig_mod.'

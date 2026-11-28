@@ -7,7 +7,7 @@ import os
 import argparse
 import torch
 from tokenizers import Tokenizer
-from model import GPTConfig, GPT
+from model import GPT, load_checkpoint
 
 
 def parse_args():
@@ -36,7 +36,7 @@ def main():
     if not os.path.exists(args.ckpt):
         raise FileNotFoundError(f"Checkpoint {args.ckpt} not found! Please train the model first with train.py.")
 
-    checkpoint = torch.load(args.ckpt, map_location=device)
+    checkpoint = load_checkpoint(args.ckpt, map_location=device)
     config = checkpoint['config']
     model = GPT(config)
     model.load_state_dict(checkpoint['model'])
