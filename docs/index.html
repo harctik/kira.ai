@@ -135,13 +135,13 @@
     <p class="lede">Separate from the model: these are ordinary Python utilities. The web bridge matches keywords to actions and does not generate text with a model.</p>
     <div class="tools">
       <article><h3>Laptop actions</h3><p>Run shell commands, read, write and list files, open apps or links, and report CPU, memory, disk and battery use.</p><a href="https://github.com/harctik/kira.ai/blob/main/tools.py">tools.py</a></article>
-      <article><h3>Web bridge</h3><p>A standard-library HTTP server with a small chat page, reachable from the laptop or a phone on the same network, on port 8080.</p><a href="https://github.com/harctik/kira.ai/blob/main/server.py">server.py</a></article>
+      <article><h3>Web bridge</h3><p>A small chat page served only to this computer, at 127.0.0.1 on port 8080.</p><a href="https://github.com/harctik/kira.ai/blob/main/server.py">server.py</a></article>
       <article><h3>Document search</h3><p>Splits text and code files into chunks and ranks them by shared keywords. It runs offline, is not a semantic or embedding search, and is not yet connected to chat. Its file types include <code>.env</code>, so choose folders with care.</p><a href="https://github.com/harctik/kira.ai/blob/main/personal_data.py">personal_data.py</a></article>
       <article><h3>Interaction memory</h3><p>Logs exchanges to local files, writes a summary note and can export prompt and response pairs. It does not update model weights.</p><a href="https://github.com/harctik/kira.ai/blob/main/evolution.py">evolution.py</a></article>
     </div>
     <div class="warn">
       <h3>Before you start the server</h3>
-      <p>It listens on every network interface with no login, and a chat message beginning with <code>run:</code> is executed as a shell command. There is no sandbox. Anyone who can reach port 8080 can control the machine, so do not run it on a shared or untrusted network.</p>
+      <p>It binds to 127.0.0.1 and rejects non-local and cross-origin requests. Shell commands (<code>run:</code>) and memory consolidation are off unless you start it with <code>--enable-actions</code>, and then need the random token in the URL it prints. There is no sandbox: an enabled command runs with your user account's rights.</p>
     </div>
   </div>
 </section>
@@ -149,12 +149,12 @@
 <section id="run">
   <div class="wrap">
     <h2>Run it</h2>
-    <p class="lede">Python 3.10 or newer. Install the packages the code imports, then run the tests. The three tests cover the shell and file tools and memory start-up; they do not test the models.</p>
+    <p class="lede">Python 3.10 or newer. Install the packages the code imports, then run the tests. The tests cover the local server's request checks, checkpoint loading and a few tool basics; they do not measure model quality.</p>
 <pre><code>git clone https://github.com/harctik/kira.ai.git
 cd kira.ai
 python -m venv .venv
 <span># activate the environment, then:</span>
-pip install torch numpy tokenizers datasets tqdm psutil pytest
+pip install -r requirements.txt
 python -m pytest tests -v
 
 <span># data, then training (a GPU is strongly advised)</span>
