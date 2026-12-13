@@ -10,7 +10,7 @@
   --gutter: clamp(16px, 5vw, 64px);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; }
 body { background: var(--bg); color: var(--text); font: 400 16px/1.6 var(--wide); }
 a { color: var(--text); text-underline-offset: 4px; text-decoration-color: var(--neon); }
 a:hover { color: var(--neon); }
@@ -102,3 +102,53 @@ footer ul { display: flex; gap: 24px; list-style: none; }
   .opt { display: none; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 18px 14px; font-size: 12.5px; }
 }
+
+/* Tokenizer demo. Plain text until motion.js turns it into pieces. */
+.split { padding-bottom: 64px; }
+.split-line { font: 500 clamp(17px, 2.4vw, 26px)/1.5 var(--mono); }
+.split-line.chips { display: flex; flex-wrap: wrap; align-content: flex-start; row-gap: 8px; }
+.word { display: inline-flex; margin-right: 10px; }
+.tok { padding: 2px 5px; border: 1px solid var(--line); background: var(--panel); white-space: pre; margin-left: -1px; }
+.tok.new { background: var(--neon); border-color: var(--neon); color: #000; }
+.split figcaption { margin-top: 18px; max-width: 78ch; font-size: 14px; color: var(--dim); }
+.split-meta { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin-top: 12px; font: 500 13px/1 var(--mono); color: var(--text); }
+.split-meta[hidden] { display: none; }
+.split-meta button { font: inherit; color: var(--neon); background: none; border: 1px solid var(--line); padding: 9px 12px; cursor: pointer; }
+.split-meta button:hover { border-color: var(--neon); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Motion: everything moves in discrete steps, like text being cut into pieces. */
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+
+  @keyframes k-type { from { clip-path: inset(-4px 100% -4px 0); } to { clip-path: inset(-4px -4px -4px 0); } }
+  @keyframes k-build { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+  @keyframes k-grow { from { width: 0; } }
+  @keyframes k-blink { 0% { opacity: 0; } 50% { opacity: 1; } 75% { opacity: .35; } 100% { opacity: 1; } }
+
+  .hero h1 { animation: k-type .7s steps(14) .05s backwards; }
+  .hero p { animation: k-type .6s steps(12) .45s backwards; }
+  .hero .actions { animation: k-type .4s steps(6) .8s backwards; }
+  .hero figure img { animation: k-build .9s steps(9) .15s backwards; }
+
+  .k-wait { opacity: 0; }
+  .k-in { animation: k-type .5s steps(10) calc(var(--i, 0) * 70ms) backwards; }
+  .runs.k-in i { animation: k-grow .9s steps(14) .35s backwards; }
+  .table.k-in tbody tr { animation: k-blink .3s steps(1) backwards; }
+  .table.k-in tbody tr:nth-child(1) { animation-delay: .25s; }
+  .table.k-in tbody tr:nth-child(2) { animation-delay: .35s; }
+  .table.k-in tbody tr:nth-child(3) { animation-delay: .45s; }
+  .table.k-in tbody tr:nth-child(4) { animation-delay: .55s; }
+  .table.k-in tbody tr:nth-child(5) { animation-delay: .65s; }
+  .tok.new { animation: k-blink .3s steps(1); }
+
+  nav a, .steps a, .tools a, footer a { transition: background-size .18s steps(4), color .1s steps(1); background: linear-gradient(var(--neon), var(--neon)) left bottom / 0 2px no-repeat; padding-bottom: 3px; }
+  nav a:hover, nav a:focus-visible, .steps a:hover, .steps a:focus-visible, .tools a:hover, .tools a:focus-visible, footer a:hover, footer a:focus-visible { background-size: 100% 2px; }
+  .btn { transition: box-shadow .15s steps(3), transform .15s steps(3); }
+  .btn:hover, .btn:focus-visible { transform: translate(-4px, -4px); box-shadow: 4px 4px 0 var(--neon); }
+  .tools article, .pair article { transition: box-shadow .2s steps(4); }
+  .tools article:hover, .tools article:focus-within, .pair article:hover, .pair article:focus-within { box-shadow: inset 5px 0 0 var(--neon); }
+  tbody tr:hover { background: var(--panel); }
+  :focus-visible { animation: k-blink .25s steps(1); }
+}
+@media print { .k-wait { opacity: 1; } }
