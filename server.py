@@ -50,7 +50,7 @@ HTML_UI = """<!DOCTYPE html>
   body { background: var(--bg); color: var(--text); font: 400 15px/1.5 var(--wide); display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
   header { border-bottom: 1px solid var(--line); padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .brand { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 800; }
-  .brand svg { width: 26px; height: auto; }
+  .brand svg { width: 36px; height: auto; }
   .mode { font: 500 12px/1 var(--mono); border: 1px solid var(--neon); color: var(--neon); padding: 7px 10px; }
   .quick-bar { display: flex; gap: 8px; padding: 10px 16px; overflow-x: auto; border-bottom: 1px solid var(--line); }
   .quick-bar button { font: 500 12px/1 var(--mono); background: var(--panel); border: 1px solid var(--line); color: var(--dim); padding: 9px 12px; white-space: nowrap; cursor: pointer; }
@@ -69,7 +69,7 @@ HTML_UI = """<!DOCTYPE html>
 <body>
 <header>
   <div class="brand">
-    <svg viewBox="107.0 38.9 560.1 769.3" aria-hidden="true"><path fill="#ccff00" fill-rule="evenodd" d="M530.1 810.1L614.4 764.8L615.4 749.4L387.9 613.9L518.5 538.5L525.1 547.8L525.1 663.3L628.3 614.5L628.3 477.5L666.8 451.5L666.8 265.8L275.6 40.1L260.5 38.5L108.4 131.4L108.4 377.5L244.2 443.4L266.9 443.4L266.9 246.0L280.8 230.9L484.1 348.1L497.2 366.6L128.2 586.0L121.4 606.5L260.8 680.4L287.7 675.8L510.7 803.7Z"/></svg>
+    <svg viewBox="144 112 980 559" aria-hidden="true" fill="#ccff00"><path class="pl" d="M144 291L452 113L470 112L470 287L457 300L307 387L307 585L156 671L144 671Z"/><path class="pr" d="M797 112L818 115L1124 291L1124 670L1105 669L960 586L960 388L797 293Z"/><path class="pc" d="M355 423L494 341L634 422L773 341L910 423L635 584Z"/></svg>
     kira.ai
   </div>
   <div class="mode" id="mode">__MODE__</div>
