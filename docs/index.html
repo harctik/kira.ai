@@ -42,6 +42,14 @@
   <figure><img src="mark.svg" alt="kira.ai mark" width="400" height="474"></figure>
 </div>
 
+<figure class="wrap split" id="split">
+  <p class="split-line" id="split-line">the tokenizer turns text into tokens</p>
+  <figcaption>
+    <p>Byte-pair encoding starts from single bytes and keeps merging the most frequent neighbouring pair. <span id="split-how">With JavaScript on, the line above is split that way, using merges counted on that line only.</span> The project's tokenizer learns its merges from its datasets, so its splits will differ.</p>
+    <p class="split-meta" hidden><span id="split-count"></span><button type="button" id="split-replay">Split it again</button></p>
+  </figcaption>
+</figure>
+
 <div class="status">
   <div class="wrap"><p>Where it stands: this is code, not a released model. The repository does not include trained weights, a tokenizer file or training data.</p></div>
 </div>
@@ -176,5 +184,6 @@ python train.py --model-size 15m</code></pre>
   </div>
 </footer>
 
+<script src="motion.js"></script>
 </body>
 </html>
