@@ -21,7 +21,7 @@ a:hover { color: var(--neon); }
 header { border-bottom: 1px solid var(--line); }
 header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 68px; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 800 21px/1 var(--wide); font-stretch: 115%; }
-.brand img { width: 38px; height: auto; }
+.brand img { width: 26px; height: auto; }
 nav { display: flex; gap: 28px; }
 nav a { font: 500 13px/1 var(--mono); text-decoration: none; }
 
@@ -135,9 +135,9 @@ footer ul { display: flex; gap: 24px; list-style: none; }
   .assemble .pl { animation-name: k-from-left; animation-delay: .15s; }
   .assemble .pr { animation-name: k-from-right; animation-delay: .35s; }
   .assemble .pc { animation-name: k-from-below; animation-delay: .65s; }
-  @keyframes k-from-left { from { transform: translate(-1900px, -500px) rotate(-35deg); opacity: 0; } }
-  @keyframes k-from-right { from { transform: translate(1400px, -800px) rotate(35deg); opacity: 0; } }
-  @keyframes k-from-below { from { transform: translate(-300px, 1300px) rotate(20deg); opacity: 0; } }
+  @keyframes k-from-left { from { transform: translate(-1400px, -300px) rotate(-35deg); opacity: 0; } }
+  @keyframes k-from-right { from { transform: translate(900px, -600px) rotate(35deg); opacity: 0; } }
+  @keyframes k-from-below { from { transform: translate(-200px, 1100px) rotate(20deg); opacity: 0; } }
 
   .k-wait { opacity: 0; }
   .k-in { animation: k-type .5s steps(10) calc(var(--i, 0) * 70ms) backwards; }
