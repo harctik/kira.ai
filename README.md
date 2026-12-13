@@ -1,4 +1,4 @@
-<img src="docs/mark.svg" alt="kira.ai logo" width="72">
+<img src="docs/mark.svg" alt="kira.ai logo" width="140">
 
 # kira.ai
 
