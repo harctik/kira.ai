@@ -1,7 +1,7 @@
 """
-evolution.py - Continuous Evolution & Self-Learning Engine
-Captures interactions, user feedback, new coding patterns, and consolidates them
-into permanent episodic memory and continual fine-tuning data.
+evolution.py - Local interaction log.
+Stores exchanges and taught facts in local files, writes a summary note and can
+export prompt/response pairs. It does not train or change a model.
 """
 
 import os
@@ -40,7 +40,7 @@ class EvolutionEngine:
             json.dump(self.profile, f, indent=2)
 
     def log_interaction(self, user_prompt: str, bot_response: str, user_feedback: Optional[str] = None):
-        """Record every conversation turn so Kira never forgets"""
+        """Append one conversation turn to the local log"""
         entry = {
             "timestamp": datetime.now().isoformat(),
             "prompt": user_prompt,

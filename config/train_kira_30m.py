@@ -1,5 +1,5 @@
 # config/train_kira_30m.py
-# nanoGPT configuration for Kira 30M (Trained on 100% Human Wikipedia/Books)
+# nanoGPT configuration for Kira 30M (for data from prepare_data.py)
 
 out_dir = 'out-kira-30m'
 eval_interval = 250

@@ -1,8 +1,8 @@
 """
-prepare_sft_data.py - 100% Human Chat / SFT Data Preparation
-Sources (Verified Human-Authored, Zero Synthetic AI):
-  1. databricks/databricks-dolly-15k (Authored by 5,000+ Databricks employees)
-  2. OpenAssistant/oasst1 (Crowd-sourced multi-turn human conversations)
+prepare_sft_data.py - Pack chat examples for supervised fine-tuning.
+Sources (see each dataset card for how it was written and its terms):
+  1. databricks/databricks-dolly-15k
+  2. OpenAssistant/oasst1
 
 Outputs:
   - data/kira_sft/train.bin
@@ -17,7 +17,7 @@ from tqdm import tqdm
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Prepare 100% human SFT data using custom tokenizer.")
+    parser = argparse.ArgumentParser(description="Prepare chat data with the custom tokenizer.")
     parser.add_argument("--tokenizer-path", type=str, default="data/kira/tokenizer.json",
                         help="Path to tokenizer.json trained by prepare_data.py")
     parser.add_argument("--meta-path", type=str, default="data/kira/meta.pkl",
@@ -65,7 +65,7 @@ def load_dolly():
 
 def load_oasst1():
     from datasets import load_dataset
-    print("\nLoading OpenAssistant/oasst1 (100% crowd-sourced human dialogue)...")
+    print("\nLoading OpenAssistant/oasst1...")
     ds = load_dataset("OpenAssistant/oasst1", split="train")
     
     # Filter for English messages
@@ -86,7 +86,7 @@ def load_oasst1():
                     formatted = f"<|user|>\n{user_msg}\n<|bot|>\n{bot_msg}<|endoftext|>"
                     dialogues.append(formatted)
 
-    print(f"Loaded {len(dialogues):,} human dialogue turns from OASST1.")
+    print(f"Loaded {len(dialogues):,} dialogue turns from OASST1.")
     return dialogues
 
 
@@ -125,7 +125,7 @@ def main():
     if len(samples) > args.max_samples:
         samples = samples[:args.max_samples]
 
-    print(f"\nTotal curated human conversation pairs: {len(samples):,}")
+    print(f"\nTotal conversation pairs: {len(samples):,}")
 
     # Split 95% train, 5% val
     num_val = max(1, int(len(samples) * 0.05))

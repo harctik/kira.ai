@@ -1,7 +1,7 @@
 """
-personal_data.py - 100% Private Local Personal Data & RAG Engine
-Scans and indexes your personal files (markdown, text, code, notes, pdfs) on your laptop.
-Zero external API calls. 100% private and offline.
+personal_data.py - Keyword search over local text and code files.
+Indexes plain-text files (notes, markdown, source code) from a folder you choose.
+Runs on your machine and makes no network requests.
 """
 
 import os
@@ -71,7 +71,7 @@ class PersonalDataEngine:
         scores: List[Tuple[float, LocalDocumentChunk]] = []
 
         for chunk in self.chunks:
-            # BM25-style term frequency overlap
+            # Shared query words, scaled down for longer chunks
             match_count = sum(1 for tok in query_tokens if tok in chunk.tokens)
             if match_count > 0:
                 score = match_count / math.sqrt(len(chunk.tokens) + 1)

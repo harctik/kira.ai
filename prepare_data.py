@@ -1,9 +1,10 @@
 """
-prepare_data.py - 100% Human Data Preparation & Custom Tokenizer Trainer
-Strict "No Other Model" rule: Zero synthetic data, zero AI filtering.
+prepare_data.py - Download training text and train the BPE tokenizer.
+The aim is human-written text. Nothing here checks who or what wrote a sample;
+read each dataset's card for its origin and terms.
 Sources:
   - English Wikipedia (wikimedia/wikipedia)
-  - Optional: Project Gutenberg (human public-domain books)
+  - Optional: Project Gutenberg books (PG-19)
 
 Outputs:
   - tokenizer.json (Custom BPE tokenizer trained from scratch)
@@ -19,7 +20,7 @@ import numpy as np
 from tqdm import tqdm
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Prepare pure human pre-training data and train tokenizer.")
+    parser = argparse.ArgumentParser(description="Prepare pre-training data and train the tokenizer.")
     parser.add_argument("--docs-per-source", type=int, default=50000,
                         help="Number of Wikipedia articles to fetch (default: 50,000 -> ~100M-150M tokens)")
     parser.add_argument("--include-books", action="store_true",
@@ -133,7 +134,7 @@ def fetch_wikipedia_stream(num_docs):
 def fetch_gutenberg_stream(num_books):
     """
     Optionally stream public domain books from PG-19.
-    100% human-authored pre-1919 literature.
+    Books published before 1919.
     """
     from datasets import load_dataset
     print(f"\nStreaming {num_books:,} books from PG-19 (Project Gutenberg)...")
@@ -160,8 +161,7 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
 
     print("=" * 60)
-    print("  Kira LLM - 100% Human Data Preparation")
-    print("  Strict 'No Other Model' Rule: No Synthetic, No AI-Filtered")
+    print("  Kira LLM - Data Preparation")
     print("=" * 60)
 
     # 1. Fetch text data

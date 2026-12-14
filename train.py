@@ -93,7 +93,7 @@ def main():
     scaler = torch.cuda.amp.GradScaler(enabled=(dtype == 'float16'))
 
     print("=" * 60)
-    print("  Kira LLM - Pre-Training (100% Human Dataset)")
+    print("  Kira LLM - Training")
     print(f"  Device: {device} ({torch.cuda.get_device_name(0) if device_type == 'cuda' else 'CPU'})")
     print(f"  Precision: {dtype if device_type == 'cuda' else 'float32'}")
     print("=" * 60)
