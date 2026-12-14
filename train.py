@@ -13,10 +13,11 @@ from contextlib import nullcontext
 import numpy as np
 import torch
 
+from console import use_utf8
 from model import GPTConfig, GPT, load_checkpoint
 
 
-def parse_args():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Train Kira LLM from scratch")
     parser.add_argument("--data-dir", type=str, default="data/kira", help="Directory with train.bin, val.bin, meta.pkl")
     parser.add_argument("--out-dir", type=str, default="out", help="Directory to save checkpoints")
@@ -33,13 +34,17 @@ def parse_args():
     parser.add_argument("--learning-rate", type=float, default=6e-4, help="Peak learning rate")
     parser.add_argument("--min-lr", type=float, default=6e-5, help="Minimum learning rate after cosine decay")
     parser.add_argument("--warmup-iters", type=int, default=200, help="Linear warmup iterations")
-    parser.add_argument("--lr-decay-iters", type=int, default=5000, help="Learning rate decay iterations")
+    parser.add_argument("--lr-decay-iters", type=int, default=None,
+                        help="Iteration where cosine decay reaches --min-lr (default: --max-iters)")
     parser.add_argument("--weight-decay", type=float, default=1e-1, help="AdamW weight decay")
     parser.add_argument("--grad-clip", type=float, default=1.0, help="Gradient clipping norm")
     
     # Initialization and checkpoint loading
     parser.add_argument("--init-from", type=str, default="scratch",
-                        help="'scratch' to start from zero, or path to a checkpoint (e.g. 'out/ckpt.pt') to continue/fine-tune")
+                        help="'scratch' to start from zero, or a checkpoint whose weights start a new run (fine-tuning)")
+    parser.add_argument("--resume", action="store_true",
+                        help="Continue the run saved in --out-dir (weights, optimizer and step). "
+                             "Starts fresh if nothing is saved there yet")
     
     # Evaluation and logging
     parser.add_argument("--eval-interval", type=int, default=250, help="Evaluation every N iterations")
@@ -47,7 +52,43 @@ def parse_args():
     parser.add_argument("--log-interval", type=int, default=10, help="Log to terminal every N iterations")
     parser.add_argument("--device", type=str, default="auto", help="'auto', 'cuda', or 'cpu'")
     
-    return parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.lr_decay_iters is None:
+        args.lr_decay_iters = args.max_iters
+    return args
+
+
+def get_lr(it, args):
+    """Linear warmup, then cosine decay from the peak rate down to --min-lr."""
+    if it < args.warmup_iters:
+        return args.learning_rate * it / args.warmup_iters
+    if it >= args.lr_decay_iters:
+        return args.min_lr
+    decay_ratio = (it - args.warmup_iters) / (args.lr_decay_iters - args.warmup_iters)
+    coeff = 0.5 * (1.0 + math.cos(math.pi * decay_ratio))
+    return args.min_lr + coeff * (args.learning_rate - args.min_lr)
+
+
+def save_checkpoint(checkpoint, path):
+    """Write to a temporary file first, so an interrupted save cannot damage the old one."""
+    tmp_path = path + ".tmp"
+    torch.save(checkpoint, tmp_path)
+    os.replace(tmp_path, path)
+
+
+def find_resume_checkpoint(out_dir):
+    """The newest saved state of a run: last.pt, or ckpt.pt from older runs."""
+    for name in ("last.pt", "ckpt.pt"):
+        path = os.path.join(out_dir, name)
+        if os.path.exists(path):
+            return path
+    return None
+
+
+def load_weights(model, state_dict):
+    """Strict load: every tensor must be present and have the same shape."""
+    prefix = '_orig_mod.'  # added by torch.compile
+    model.load_state_dict({k[len(prefix):] if k.startswith(prefix) else k: v for k, v in state_dict.items()})
 
 
 def get_model_config(model_size, block_size, vocab_size):
@@ -75,8 +116,9 @@ def get_batch(data, batch_size, block_size, device, device_type):
     return x, y
 
 
-def main():
-    args = parse_args()
+def main(argv=None):
+    use_utf8()
+    args = parse_args(argv)
     os.makedirs(args.out_dir, exist_ok=True)
 
     # 1. Device configuration
@@ -87,10 +129,12 @@ def main():
     device_type = 'cuda' if 'cuda' in device else 'cpu'
 
     # Mixed precision setup
-    dtype = 'bfloat16' if (torch.cuda.is_available() and torch.cuda.is_bf16_supported()) else 'float16'
+    # bfloat16 needs compute capability 8 or newer; older cards use float16 with loss scaling.
+    bf16 = device_type == 'cuda' and torch.cuda.get_device_capability(device)[0] >= 8
+    dtype = 'bfloat16' if bf16 else 'float16'
     ptdtype = {'float32': torch.float32, 'bfloat16': torch.bfloat16, 'float16': torch.float16}[dtype]
     ctx = nullcontext() if device_type == 'cpu' else torch.amp.autocast(device_type=device_type, dtype=ptdtype)
-    scaler = torch.cuda.amp.GradScaler(enabled=(dtype == 'float16'))
+    scaler = torch.amp.GradScaler('cuda', enabled=(device_type == 'cuda' and dtype == 'float16'))
 
     print("=" * 60)
     print("  Kira LLM - Training")
@@ -119,47 +163,35 @@ def main():
     print(f"Validation tokens: {len(val_data):,}")
 
     # 3. Initialize Model
-    config = get_model_config(args.model_size, args.block_size, vocab_size)
-    model = GPT(config)
-
-    if args.init_from != "scratch":
-        if os.path.exists(args.init_from):
-            print(f"\n[CONTINUAL LEARNING] Loading weights from existing checkpoint: {args.init_from}...")
-            ckpt = load_checkpoint(args.init_from, map_location=device)
-            state_dict = ckpt['model']
-            # Unwanted prefix _orig_mod. if compiled
-            unwanted_prefix = '_orig_mod.'
-            for k, v in list(state_dict.items()):
-                if k.startswith(unwanted_prefix):
-                    state_dict[k[len(unwanted_prefix):]] = state_dict.pop(k)
-            model.load_state_dict(state_dict, strict=False)
-            print("Successfully loaded pre-trained foundation weights! Continuing training...")
-        else:
-            print(f"Warning: Checkpoint {args.init_from} not found, initializing from scratch.")
+    saved = None
+    resume_path = find_resume_checkpoint(args.out_dir) if args.resume else None
+    if resume_path:
+        print(f"\nResuming from {resume_path}...")
+        saved = load_checkpoint(resume_path, map_location=device)
+        config = saved['config']  # the run keeps the shape it started with
+        model = GPT(config)
+        load_weights(model, saved['model'])
+    else:
+        if args.resume:
+            print(f"\nNothing to resume in {args.out_dir}; starting a new run.")
+        config = get_model_config(args.model_size, args.block_size, vocab_size)
+        model = GPT(config)
+        if args.init_from != "scratch":
+            if not os.path.exists(args.init_from):
+                raise FileNotFoundError(f"--init-from checkpoint not found: {args.init_from}")
+            print(f"\nLoading weights from {args.init_from}...")
+            load_weights(model, load_checkpoint(args.init_from, map_location=device)['model'])
 
     model.to(device)
 
     total_params = sum(p.numel() for p in model.parameters())
-    print(f"\nModel initialized ({args.model_size.upper()}):")
+    print("\nModel initialized:")
     print(f"  Layers: {config.n_layer}, Heads: {config.n_head}, Embd: {config.n_embd}, Block: {config.block_size}")
     print(f"  Total Parameters: {total_params / 1e6:.2f}M")
     print(f"  Effective Batch Size: {args.batch_size * args.gradient_accumulation_steps * config.block_size:,} tokens/iter")
 
     # 4. Optimizer and Learning Rate Scheduler
     optimizer = model.configure_optimizers(args.weight_decay, args.learning_rate, (0.9, 0.95), device_type)
-
-    def get_lr(it):
-        # 1) Linear warmup for warmup_iters steps
-        if it < args.warmup_iters:
-            return args.learning_rate * it / args.warmup_iters
-        # 2) If it > lr_decay_iters, return min learning rate
-        if it > args.lr_decay_iters:
-            return args.min_lr
-        # 3) In between, use cosine decay down to min learning rate
-        decay_ratio = (it - args.warmup_iters) / (args.lr_decay_iters - args.warmup_iters)
-        assert 0 <= decay_ratio <= 1
-        coeff = 0.5 * (1.0 + math.cos(math.pi * decay_ratio))
-        return args.min_lr + coeff * (args.learning_rate - args.min_lr)
 
     @torch.no_grad()
     def estimate_loss():
@@ -177,32 +209,29 @@ def main():
         return out
 
     # 5. Training Loop
-    print("\nStarting training loop...")
     best_val_loss = float('inf')
+    start_iter = 0  # optimizer steps already completed
+    if saved:
+        optimizer.load_state_dict(saved['optimizer'])
+        if saved.get('scaler'):
+            scaler.load_state_dict(saved['scaler'])
+        start_iter = saved['iter_num']
+        best_val_loss = saved['best_val_loss']
+        if start_iter >= args.max_iters:
+            print(f"This run already reached step {start_iter}. Raise --max-iters to train further.")
+            return
+    else:
+        losses = estimate_loss()
+        print(f"Step     0 | Train Loss: {losses['train']:.4f} | Val Loss: {losses['val']:.4f}")
+
+    print("\nStarting training loop...")
     t0 = time.time()
 
-    for iter_num in range(1, args.max_iters + 1):
+    for iter_num in range(start_iter + 1, args.max_iters + 1):
         # Update learning rate
-        lr = get_lr(iter_num)
+        lr = get_lr(iter_num, args)
         for param_group in optimizer.param_groups:
             param_group['lr'] = lr
-
-        # Evaluate periodically
-        if iter_num % args.eval_interval == 0 or iter_num == 1:
-            losses = estimate_loss()
-            print(f"Step {iter_num:5d} | Train Loss: {losses['train']:.4f} | Val Loss: {losses['val']:.4f} | LR: {lr:.2e}")
-            if losses['val'] < best_val_loss or iter_num == args.max_iters:
-                best_val_loss = losses['val']
-                checkpoint = {
-                    'model': model.state_dict(),
-                    'optimizer': optimizer.state_dict(),
-                    'config': config,
-                    'iter_num': iter_num,
-                    'best_val_loss': best_val_loss,
-                }
-                ckpt_path = os.path.join(args.out_dir, "ckpt.pt")
-                torch.save(checkpoint, ckpt_path)
-                print(f"  >>> Saved best checkpoint to {ckpt_path} (val_loss: {best_val_loss:.4f})")
 
         # Forward & Backward with Gradient Accumulation
         optimizer.zero_grad(set_to_none=True)
@@ -230,6 +259,28 @@ def main():
             tokens_per_sec = (args.batch_size * args.gradient_accumulation_steps * config.block_size) / max(dt, 1e-5)
             loss_val = loss.item() * args.gradient_accumulation_steps
             print(f"Iter {iter_num:5d} | Loss: {loss_val:.4f} | Time: {dt*1000:.1f}ms | {tokens_per_sec:,.0f} tok/s")
+
+        # Evaluate and save: last.pt is the newest state, ckpt.pt the best one so far
+        if iter_num % args.eval_interval == 0 or iter_num == args.max_iters:
+            losses = estimate_loss()
+            print(f"Step {iter_num:5d} | Train Loss: {losses['train']:.4f} | Val Loss: {losses['val']:.4f} | LR: {lr:.2e}")
+            improved = losses['val'] < best_val_loss
+            if improved:
+                best_val_loss = losses['val']
+            checkpoint = {
+                'model': model.state_dict(),
+                'optimizer': optimizer.state_dict(),
+                'scaler': scaler.state_dict(),
+                'config': config,
+                'iter_num': iter_num,
+                'best_val_loss': best_val_loss,
+            }
+            save_checkpoint(checkpoint, os.path.join(args.out_dir, "last.pt"))
+            if improved:
+                ckpt_path = os.path.join(args.out_dir, "ckpt.pt")
+                save_checkpoint(checkpoint, ckpt_path)
+                print(f"  >>> Saved best checkpoint to {ckpt_path} (val_loss: {best_val_loss:.4f})")
+            t0 = time.time()
 
     print("\nTraining completed successfully!")
     print(f"Final checkpoint: {os.path.join(args.out_dir, 'ckpt.pt')}")

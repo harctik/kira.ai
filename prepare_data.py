@@ -18,6 +18,7 @@ import argparse
 import pickle
 import numpy as np
 from tqdm import tqdm
+from console import use_utf8
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Prepare pre-training data and train the tokenizer.")
@@ -108,7 +109,7 @@ def fetch_wikipedia_stream(num_docs):
     for cfg in configs:
         try:
             print(f"Trying config '{cfg}'...")
-            dataset = load_dataset("wikimedia/wikipedia", cfg, split="train", streaming=True, trust_remote_code=True)
+            dataset = load_dataset("wikimedia/wikipedia", cfg, split="train", streaming=True)
             break
         except Exception as e:
             print(f"Config {cfg} failed: {e}. Trying fallback...")
@@ -157,6 +158,7 @@ def fetch_gutenberg_stream(num_books):
 
 
 def main():
+    use_utf8()
     args = parse_args()
     os.makedirs(args.output_dir, exist_ok=True)
 

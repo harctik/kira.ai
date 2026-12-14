@@ -15,6 +15,7 @@ import hmac
 import secrets
 import argparse
 from http.server import HTTPServer, BaseHTTPRequestHandler
+from console import use_utf8
 from tools import LaptopTools
 from evolution import EvolutionEngine
 
@@ -310,6 +311,7 @@ def main():
     parser.add_argument("--enable-actions", action="store_true",
                         help="allow shell commands ('run:') and memory consolidation")
     args = parser.parse_args()
+    use_utf8()
     start_server(args.port, args.enable_actions)
 
 

@@ -7,6 +7,7 @@ import os
 import argparse
 import torch
 from tokenizers import Tokenizer
+from console import use_utf8
 from model import GPT, load_checkpoint
 
 
@@ -24,6 +25,7 @@ def parse_args():
 
 
 def main():
+    use_utf8()
     args = parse_args()
 
     # Determine device
