@@ -12,6 +12,34 @@ authors = [
   { name = "Avvari Naga Harthikanand", email = "harthikanand90@gmail.com" }
 ]
 keywords = ["pytorch", "transformer", "llm", "bpe", "tokenizer"]
+dependencies = [
+  "torch>=2.5",
+  "numpy",
+  "tokenizers",
+  "datasets",
+  "tqdm",
+  "psutil",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools]
+py-modules = [
+  "chat",
+  "console",
+  "evolution",
+  "ingest_cloned_repos",
+  "model",
+  "model_scale",
+  "personal_data",
+  "prepare_code_data",
+  "prepare_data",
+  "prepare_sft_data",
+  "server",
+  "tools",
+  "train",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -14,9 +14,10 @@ import argparse
 import pickle
 import numpy as np
 from tqdm import tqdm
+from console import use_utf8
 
 
-def parse_args():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Prepare chat data with the custom tokenizer.")
     parser.add_argument("--tokenizer-path", type=str, default="data/kira/tokenizer.json",
                         help="Path to tokenizer.json trained by prepare_data.py")
@@ -24,13 +25,13 @@ def parse_args():
                         help="Path to meta.pkl")
     parser.add_argument("--output-dir", type=str, default="data/kira_sft",
                         help="Directory to save train.bin and val.bin for SFT")
-    parser.add_argument("--include-dolly", action="store_true", default=True,
+    parser.add_argument("--include-dolly", action=argparse.BooleanOptionalAction, default=True,
                         help="Include databricks-dolly-15k (default: True)")
-    parser.add_argument("--include-oasst", action="store_true", default=True,
+    parser.add_argument("--include-oasst", action=argparse.BooleanOptionalAction, default=True,
                         help="Include OpenAssistant oasst1 (default: True)")
     parser.add_argument("--max-samples", type=int, default=30000,
                         help="Max total conversational samples to pack")
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 def load_dolly():
@@ -91,6 +92,7 @@ def load_oasst1():
 
 
 def main():
+    use_utf8()
     args = parse_args()
     os.makedirs(args.output_dir, exist_ok=True)
 
@@ -124,6 +126,9 @@ def main():
     np.random.shuffle(samples)
     if len(samples) > args.max_samples:
         samples = samples[:args.max_samples]
+
+    if not samples:
+        raise SystemExit("No samples selected. Keep at least one of the two sources.")
 
     print(f"\nTotal conversation pairs: {len(samples):,}")
 
