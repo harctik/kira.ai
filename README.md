@@ -149,7 +149,7 @@ Handled messages and their output, including command output, are saved unencrypt
 
 `tools.py` can run shell commands, read, write and list files, open links or apps, and report system status. Calling it from your own Python code involves none of the server's checks.
 
-`personal_data.py` splits text and code files into chunks and ranks them by shared keywords. It is not semantic or embedding search, does not read PDFs, and is not connected to the chat or the server. The file types it indexes include `.env` and `.log`, so choose folders with care.
+`personal_data.py` splits text and code files into chunks and ranks them by shared keywords. It is not semantic or embedding search, does not read PDFs, and is not connected to the chat or the server. It indexes `.log` files along with text and code, and skips `.env` files. Still, choose folders with care.
 
 `evolution.py` records interactions and stored facts, writes a summary note, and can export prompt and response pairs as JSONL. It does not train or change a model, and the export is not wired into `train.py`.
 

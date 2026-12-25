@@ -210,7 +210,7 @@
         <div class="lane int8"><span class="who">INT8</span><span class="track"><span class="bar" style="--lo:145;--hi:147"><i></i><i></i></span></span><b>145–147 ms</b></div>
         <p class="speedup">INT8 is about twice as fast here.</p>
       </div>
-      <div class="axis" aria-hidden="true"><div class="scale"><span>0</span><span>100</span><span>200</span><span>300 ms</span></div></div>
+      <div class="axis" aria-hidden="true"><div class="scale"><span style="--t:0">0</span><span style="--t:100">100</span><span style="--t:200">200</span><span style="--t:300">300 ms</span></div></div>
       <div class="race-controls"><button type="button" id="race-run">Run the bars again</button><p class="small">The animation runs ten times slower than the measured pass.</p></div>
     </div>
     <p class="note">Each bar is solid up to the lower of two recorded runs and hatched up to the higher. Intel i7-1360P, 2 threads, PyTorch 2.12.1 (CPU), Python 3.10.2, Windows 11. 15 timed passes after 3 warm-ups. There is no KV cache, so this is not a tokens-per-second figure for text generation, and it says nothing about output quality. Reproduce it with <a href="https://github.com/harctik/kira.ai/blob/main/benchmarks/int8_cpu_latency.py"><code>python -m benchmarks.int8_cpu_latency</code></a>; your numbers will differ.</p>
