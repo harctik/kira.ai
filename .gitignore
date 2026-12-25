@@ -18,6 +18,8 @@ venv/
 data/
 *.txt
 !requirements.txt
+!docs/robots.txt
+!docs/fonts/*.txt
 *.csv
 *.parquet
 *.jsonl
