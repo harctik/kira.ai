@@ -199,3 +199,21 @@ def test_ui_renders_text_only_and_sets_csp(start):
     csp = response.getheader("Content-Security-Policy")
     assert "default-src 'none'" in csp and "frame-ancestors 'none'" in csp
     assert "unsafe-inline" not in csp
+
+
+def test_page_script_is_valid_javascript(tmp_path):
+    """The script embedded in the page must parse; a bad escape would leave the page inert."""
+    import re
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is not installed")
+    page = server.HTML_UI.replace("__NONCE__", "n").replace("__MODE__", "actions off")
+    page = page.replace("__MARK__", server.MARK).replace("__FONTS__", "").replace("__ROUTES__", "[]")
+    script = re.search(r"<script nonce=\"n\">(.*?)</script>", page, re.S).group(1)
+    path = tmp_path / "page.js"
+    path.write_text(script, encoding="utf-8")
+    result = subprocess.run([node, "--check", str(path)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
