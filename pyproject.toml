@@ -15,7 +15,7 @@ keywords = ["pytorch", "transformer", "llm", "bpe", "tokenizer"]
 dependencies = [
   "torch>=2.5",
   "numpy",
-  "tokenizers",
+  "tokenizers<1.0",
   "datasets",
   "tqdm",
   "psutil",
