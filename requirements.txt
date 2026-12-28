@@ -1,7 +1,7 @@
 # Model, training and chat (checkpoint loading uses torch.serialization.safe_globals, 2.5+)
 torch>=2.5
 numpy
-tokenizers
+tokenizers<1.0
 
 # Data preparation scripts
 datasets

@@ -1,11 +1,12 @@
 """
-model_scale.py - Modern Scalable Transformer Architecture (15M -> 3B)
+model_scale.py - A second transformer definition with presets from 15M to 3B parameters.
+train.py and chat.py do not use it yet.
 Features:
   - Rotary Position Embeddings (RoPE)
   - RMSNorm for fast, stable normalization
   - SwiGLU feed-forward activations
-  - Grouped-Query Attention (GQA) for 1B+ parameter models
-  - Dynamic CPU quantization (Int8) for running locally on Intel Iris Xe / CPU
+  - Grouped-Query Attention (GQA) in the 500M and larger presets
+  - Dynamic int8 quantization of the linear layers for CPU inference
 """
 
 import math
@@ -165,8 +166,8 @@ class ScaledTransformer(nn.Module):
             return logits, None
 
     def quantize_for_cpu(self):
-        """Quantize model linear layers to int8 for fast execution on laptop CPU / Iris Xe"""
-        print("Applying dynamic int8 quantization for ultra-fast local CPU inference...")
+        """Quantize the linear layers to int8 for CPU inference"""
+        print("Applying dynamic int8 quantization...")
         return torch.ao.quantization.quantize_dynamic(
             self, {nn.Linear}, dtype=torch.qint8
         )

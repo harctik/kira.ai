@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://harctik.github.io/kira.ai/sitemap.xml

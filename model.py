@@ -1,6 +1,6 @@
 """
-model.py - Clean, High-Performance GPT Transformer Architecture
-Compatible with nanoGPT, PyTorch SDPA (FlashAttention), and custom vocabularies.
+model.py - A small GPT-style transformer, the model used by train.py and chat.py.
+Follows the nanoGPT layout and uses PyTorch scaled dot-product attention.
 """
 
 import math

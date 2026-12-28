@@ -1,5 +1,5 @@
 """
-ingest_cloned_repos.py - Ingest & Tokenize Cloned Human GitHub Repositories
+ingest_cloned_repos.py - Turn cloned repositories into a text corpus and tokens.
 Extracts clean Python, PyTorch, algorithm, and system code from:
   - TheAlgorithms_Python
   - pytorch_examples
@@ -8,7 +8,7 @@ Extracts clean Python, PyTorch, algorithm, and system code from:
   - dolly
 
 Generates:
-  - data/repos_corpus.txt (Clean raw text corpus of all human code)
+  - data/repos_corpus.txt (raw text of the collected files)
   - data/kira_code/train.bin & val.bin (if tokenizer is available)
 """
 
@@ -35,7 +35,7 @@ ALLOWED_EXTS = {".py", ".md", ".jsonl"}
 def main():
     args = parse_args()
     print("=" * 60)
-    print("  Kira LLM - Ingesting Cloned Human GitHub Repositories")
+    print("  Kira LLM - Ingesting cloned repositories")
     print(f"  Source Directory: {args.repos_dir}")
     print("=" * 60)
 
@@ -69,7 +69,7 @@ def main():
                 except Exception as e:
                     print(f"Skipping {rel_path}: {e}")
 
-    print(f"\nExtracted {len(extracted_files):,} clean human code files!")
+    print(f"\nExtracted {len(extracted_files):,} files.")
     print(f"Total raw text size: {total_chars / 1e6:.2f} MB (~{total_chars / 4 / 1e6:.1f} Million tokens)")
 
     # Save to unified corpus file

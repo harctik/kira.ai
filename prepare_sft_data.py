@@ -1,8 +1,8 @@
 """
-prepare_sft_data.py - 100% Human Chat / SFT Data Preparation
-Sources (Verified Human-Authored, Zero Synthetic AI):
-  1. databricks/databricks-dolly-15k (Authored by 5,000+ Databricks employees)
-  2. OpenAssistant/oasst1 (Crowd-sourced multi-turn human conversations)
+prepare_sft_data.py - Pack chat examples for supervised fine-tuning.
+Sources (see each dataset card for how it was written and its terms):
+  1. databricks/databricks-dolly-15k
+  2. OpenAssistant/oasst1
 
 Outputs:
   - data/kira_sft/train.bin
@@ -14,23 +14,24 @@ import argparse
 import pickle
 import numpy as np
 from tqdm import tqdm
+from console import use_utf8
 
 
-def parse_args():
-    parser = argparse.ArgumentParser(description="Prepare 100% human SFT data using custom tokenizer.")
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Prepare chat data with the custom tokenizer.")
     parser.add_argument("--tokenizer-path", type=str, default="data/kira/tokenizer.json",
                         help="Path to tokenizer.json trained by prepare_data.py")
     parser.add_argument("--meta-path", type=str, default="data/kira/meta.pkl",
                         help="Path to meta.pkl")
     parser.add_argument("--output-dir", type=str, default="data/kira_sft",
                         help="Directory to save train.bin and val.bin for SFT")
-    parser.add_argument("--include-dolly", action="store_true", default=True,
+    parser.add_argument("--include-dolly", action=argparse.BooleanOptionalAction, default=True,
                         help="Include databricks-dolly-15k (default: True)")
-    parser.add_argument("--include-oasst", action="store_true", default=True,
+    parser.add_argument("--include-oasst", action=argparse.BooleanOptionalAction, default=True,
                         help="Include OpenAssistant oasst1 (default: True)")
     parser.add_argument("--max-samples", type=int, default=30000,
                         help="Max total conversational samples to pack")
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 def load_dolly():
@@ -65,7 +66,7 @@ def load_dolly():
 
 def load_oasst1():
     from datasets import load_dataset
-    print("\nLoading OpenAssistant/oasst1 (100% crowd-sourced human dialogue)...")
+    print("\nLoading OpenAssistant/oasst1...")
     ds = load_dataset("OpenAssistant/oasst1", split="train")
     
     # Filter for English messages
@@ -86,11 +87,12 @@ def load_oasst1():
                     formatted = f"<|user|>\n{user_msg}\n<|bot|>\n{bot_msg}<|endoftext|>"
                     dialogues.append(formatted)
 
-    print(f"Loaded {len(dialogues):,} human dialogue turns from OASST1.")
+    print(f"Loaded {len(dialogues):,} dialogue turns from OASST1.")
     return dialogues
 
 
 def main():
+    use_utf8()
     args = parse_args()
     os.makedirs(args.output_dir, exist_ok=True)
 
@@ -125,7 +127,10 @@ def main():
     if len(samples) > args.max_samples:
         samples = samples[:args.max_samples]
 
-    print(f"\nTotal curated human conversation pairs: {len(samples):,}")
+    if not samples:
+        raise SystemExit("No samples selected. Keep at least one of the two sources.")
+
+    print(f"\nTotal conversation pairs: {len(samples):,}")
 
     # Split 95% train, 5% val
     num_val = max(1, int(len(samples) * 0.05))

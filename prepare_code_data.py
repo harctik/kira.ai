@@ -1,8 +1,9 @@
 """
-prepare_code_data.py - 100% Human Code & AI Engineering Data Preparation
-Sources (Verified Human-Authored, Zero AI Generation):
-  - Stack Overflow Python & AI engineering Q&A (100% human developers)
-  - Curated human GitHub repositories (Algorithms, PyTorch, Data Structures)
+prepare_code_data.py - Download Python and engineering text for training.
+Sources are public Hugging Face datasets. Their origin is not checked here;
+read each dataset card before relying on it:
+  - pacovaldez/stackoverflow-questions
+  - iamtarun/python_code_instructions_18k_alpaca
 
 Outputs:
   - data/kira_code/train.bin
@@ -17,7 +18,7 @@ from tqdm import tqdm
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Prepare human code and AI engineering training data.")
+    parser = argparse.ArgumentParser(description="Prepare code and engineering training data.")
     parser.add_argument("--tokenizer-path", type=str, default="data/kira/tokenizer.json",
                         help="Path to tokenizer.json")
     parser.add_argument("--meta-path", type=str, default="data/kira/meta.pkl",
@@ -29,12 +30,12 @@ def parse_args():
     return parser.parse_args()
 
 
-def fetch_human_code_samples(max_samples):
+def fetch_code_samples(max_samples):
     from datasets import load_dataset
-    print("\nFetching human code and AI engineering discussions...")
+    print("\nFetching code and engineering discussions...")
     code_samples = []
 
-    # 1. Stack Overflow Human Q&A (Python & Machine Learning discussions)
+    # 1. Stack Overflow questions (Python & machine learning)
     try:
         print("Streaming Stack Overflow Python dataset...")
         ds_so = load_dataset("pacovaldez/stackoverflow-questions", split="train", streaming=True)
@@ -52,7 +53,7 @@ def fetch_human_code_samples(max_samples):
     except Exception as e:
         print(f"Stack Overflow stream notice: {e}. Trying secondary code source...")
 
-    # 2. Human Python Code (Algorithms & Clean Human Repos)
+    # 2. Python code with instructions
     try:
         print("Streaming GitHub Python code...")
         ds_code = load_dataset("iamtarun/python_code_instructions_18k_alpaca", split="train", streaming=True)
@@ -89,7 +90,7 @@ def main():
     tokenizer = Tokenizer.from_file(args.tokenizer_path)
     eot_id = tokenizer.token_to_id("<|endoftext|>")
 
-    code_samples = fetch_human_code_samples(args.max_samples)
+    code_samples = fetch_code_samples(args.max_samples)
     print(f"\nCollected {len(code_samples):,} code samples.")
 
     # Split 95% train / 5% val

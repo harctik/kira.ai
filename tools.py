@@ -85,6 +85,18 @@ class LaptopTools:
             return f"Failed to open {target}: {str(e)}"
 
     @staticmethod
+    def _os_name() -> str:
+        """Name the operating system; older Pythons report Windows 11 as release 10."""
+        release = platform.release()
+        if platform.system() == "Windows" and release == "10":
+            try:
+                if int(platform.version().split(".")[2]) >= 22000:
+                    release = "11"
+            except (IndexError, ValueError):
+                pass
+        return f"{platform.system()} {release}"
+
+    @staticmethod
     def get_system_status() -> Dict[str, Any]:
         """Get CPU, Memory, Disk, and Battery usage of the laptop"""
         cpu_usage = psutil.cpu_percent(interval=0.1)
@@ -93,7 +105,7 @@ class LaptopTools:
         battery = psutil.sensors_battery()
 
         return {
-            "os": f"{platform.system()} {platform.release()}",
+            "os": LaptopTools._os_name(),
             "cpu_percent": f"{cpu_usage}%",
             "ram_used_gb": f"{ram.used / 1e9:.2f} / {ram.total / 1e9:.2f} GB ({ram.percent}%)",
             "disk_free_gb": f"{disk.free / 1e9:.2f} GB free",

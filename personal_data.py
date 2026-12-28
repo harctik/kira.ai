@@ -1,7 +1,7 @@
 """
-personal_data.py - 100% Private Local Personal Data & RAG Engine
-Scans and indexes your personal files (markdown, text, code, notes, pdfs) on your laptop.
-Zero external API calls. 100% private and offline.
+personal_data.py - Keyword search over local text and code files.
+Indexes plain-text files (notes, markdown, source code) from a folder you choose.
+Runs on your machine and makes no network requests.
 """
 
 import os
@@ -25,14 +25,14 @@ class LocalDocumentChunk:
 class PersonalDataEngine:
     """Offline, local search engine for personal documents, notes, and code"""
 
-    SUPPORTED_EXTENSIONS = {".txt", ".md", ".py", ".json", ".csv", ".js", ".html", ".env", ".log"}
+    SUPPORTED_EXTENSIONS = {".txt", ".md", ".py", ".json", ".csv", ".js", ".html", ".log"}
 
     def __init__(self, index_file: str = "memory/doc_index.json"):
         self.index_file = index_file
         self.chunks: List[LocalDocumentChunk] = []
 
     def index_directory(self, root_dir: str, chunk_size: int = 500) -> int:
-        """Scan a personal directory and index all text and code files"""
+        """Scan a directory and index its text and code files. .env files are skipped."""
         if not os.path.exists(root_dir):
             print(f"Directory not found: {root_dir}")
             return 0
@@ -50,9 +50,9 @@ class PersonalDataEngine:
                             text = f.read()
 
                         if len(text.strip()) > 20:
-                            # Split into overlapping chunks
+                            # Split into chunks that overlap by up to 100 words
                             words = text.split()
-                            for i in range(0, len(words), chunk_size - 100):
+                            for i in range(0, len(words), max(1, chunk_size - min(100, chunk_size // 5))):
                                 chunk_text = " ".join(words[i:i + chunk_size])
                                 self.chunks.append(LocalDocumentChunk(filepath, len(self.chunks), chunk_text))
                             indexed_count += 1
@@ -71,7 +71,7 @@ class PersonalDataEngine:
         scores: List[Tuple[float, LocalDocumentChunk]] = []
 
         for chunk in self.chunks:
-            # BM25-style term frequency overlap
+            # Shared query words, scaled down for longer chunks
             match_count = sum(1 for tok in query_tokens if tok in chunk.tokens)
             if match_count > 0:
                 score = match_count / math.sqrt(len(chunk.tokens) + 1)
